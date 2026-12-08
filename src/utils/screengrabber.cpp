@@ -244,6 +244,18 @@ QPixmap ScreenGrabber::selectMonitorAndCrop(const QPixmap& fullScreenshot,
         return cropToMonitor(fullScreenshot, 0);
     }
 
+    // Wayland can't report the global cursor position, so let the caller
+    // name the output to capture (e.g. the compositor's focused monitor).
+    const QString wantedMonitor = qEnvironmentVariable("FLAMESHOT_MONITOR");
+    if (!wantedMonitor.isEmpty()) {
+        for (int i = 0; i < screens.size(); ++i) {
+            if (screens[i]->name() == wantedMonitor) {
+                m_selectedMonitor = i;
+                return cropToMonitor(fullScreenshot, i);
+            }
+        }
+    }
+
     // Capture Active Monitor: auto-select monitor under cursor
     if (ConfigHandler().captureActiveMonitor()) {
         if (m_info.waylandDetected()) {
