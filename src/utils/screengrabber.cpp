@@ -757,23 +757,14 @@ QPixmap ScreenGrabber::cropToMonitor(const QPixmap& fullScreenshot,
     QPixmap cropped = fullScreenshot.copy(cropRect);
 
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-    // Linux: May need rescaling if scale factors don't match
-    if (qAbs(screenshotScaleX - targetDpr) > 0.01) {
-        int targetPhysicalWidth = qRound(targetGeometry.width() * targetDpr);
-        int targetPhysicalHeight = qRound(targetGeometry.height() * targetDpr);
-        cropped = cropped.scaled(targetPhysicalWidth,
-                                 targetPhysicalHeight,
-                                 Qt::IgnoreAspectRatio,
-                                 Qt::SmoothTransformation);
-#ifdef FLAMESHOT_DEBUG_CAPTURE
-        qDebug() << tr("Scaling screenshot to: %1 %2")
-                      .arg(targetPhysicalWidth)
-                      .arg(targetPhysicalHeight);
-#endif
-    }
-#endif
+    // Linux: keep the portal's native pixels. Qt's QScreen DPR is an integer
+    // on Wayland (2 at 1.5x), so rescaling to geometry*targetDpr would
+    // resample the image. Tag it with its real scale instead.
+    cropped.setDevicePixelRatio(screenshotScaleX);
+#else
     // Cropped region should be at target monitor's native DPR
     cropped.setDevicePixelRatio(targetDpr);
+#endif
 
     return cropped;
 }
