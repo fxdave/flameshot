@@ -1,19 +1,5 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #pragma once
 
@@ -25,47 +11,89 @@ class SelectionWidget : public QWidget
 {
     Q_OBJECT
 public:
-    enum SideType {
-        TOPLEFT_SIDE,
-        BOTTONLEFT_SIDE,
-        TOPRIGHT_SIDE,
-        BOTTONRIGHT_SIDE,
-        TOP_SIDE,
-        BOTTON_SIDE,
-        RIGHT_SIDE,
-        LEFT_SIDE,
-        NO_SIDE,
+    enum SideType
+    {
+        NO_SIDE = 0,
+        TOP_SIDE = 0b0001,
+        BOTTOM_SIDE = 0b0010,
+        RIGHT_SIDE = 0b0100,
+        LEFT_SIDE = 0b1000,
+        TOPLEFT_SIDE = TOP_SIDE | LEFT_SIDE,
+        BOTTOMLEFT_SIDE = BOTTOM_SIDE | LEFT_SIDE,
+        TOPRIGHT_SIDE = TOP_SIDE | RIGHT_SIDE,
+        BOTTOMRIGHT_SIDE = BOTTOM_SIDE | RIGHT_SIDE,
+        CENTER = 0b10000,
     };
 
-    explicit SelectionWidget(const QColor &c, QWidget *parent = nullptr);
+    explicit SelectionWidget(QColor c, QWidget* parent = nullptr);
 
-    SideType getMouseSide(const QPoint &p) const;
+    SideType getMouseSide(const QPoint& mousePos) const;
     QVector<QRect> handlerAreas();
 
-    void setGeometryAnimated(const QRect &r);
-    void saveGeometry();
-    QRect savedGeometry();
+    void setIgnoreMouse(bool ignore);
+    void setIdleCentralCursor(const QCursor& cursor);
+
+    void setGeometryAnimated(const QRect& r);
+    void setGeometry(const QRect& r);
+    QRect geometry() const;
+    QRect fullGeometry() const;
+
+    QRect rect() const;
 
 protected:
-    void paintEvent(QPaintEvent *);
-    void resizeEvent(QResizeEvent *);
-    void moveEvent(QMoveEvent *);
+    bool eventFilter(QObject*, QEvent*) override;
+    void parentMousePressEvent(QMouseEvent* e);
+    void parentMouseReleaseEvent(QMouseEvent* e);
+    void parentMouseMoveEvent(QMouseEvent* e);
+
+    void paintEvent(QPaintEvent*) override;
+    void resizeEvent(QResizeEvent*) override;
+    void moveEvent(QMoveEvent*) override;
+
+    void showEvent(QShowEvent*) override;
+    void hideEvent(QHideEvent*) override;
 
 signals:
     void animationEnded();
+    void geometryChanged();
+    void geometrySettled();
+    void visibilityChanged();
 
 public slots:
-    void updateColor(const QColor &c);
+    void updateColor(const QColor& c);
+
+    void moveLeft();
+    void moveRight();
+    void moveUp();
+    void moveDown();
+
+    void resizeLeft();
+    void resizeRight();
+    void resizeUp();
+    void resizeDown();
+
+    void symResizeLeft();
+    void symResizeRight();
+    void symResizeUp();
+    void symResizeDown();
 
 private:
     void updateAreas();
+    void updateCursor();
+    void setGeometryByKeyboard(const QRect& r);
 
-    QPropertyAnimation *m_animation;
+    QPropertyAnimation* m_animation;
 
     QColor m_color;
     QPoint m_areaOffset;
     QPoint m_handleOffset;
-    QRect m_geometryBackup;
+
+    QPoint m_dragStartPos;
+    SideType m_activeSide;
+    QCursor m_idleCentralCursor;
+    bool m_ignoreMouse;
+    bool m_mouseStartMove;
+    float m_aspectRatio;
 
     // naming convention for handles
     // T top, B bottom, R Right, L left

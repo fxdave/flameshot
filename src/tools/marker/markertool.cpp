@@ -1,88 +1,91 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "markertool.h"
+
 #include <QPainter>
 
-namespace {
-
-#define ADJ_VALUE 14
 #define PADDING_VALUE 14
 
-// Have to force horizontal position
-bool needsAdjustment(const QPoint &p0, const QPoint &p1) {
-    return (p1.y() >= p0.y() - ADJ_VALUE) && (p1.y() <= p0.y() + ADJ_VALUE);
+MarkerTool::MarkerTool(QObject* parent)
+  : AbstractTwoPointTool(parent)
+{
+    m_supportsOrthogonalAdj = true;
+    m_supportsDiagonalAdj = true;
 }
 
+QIcon MarkerTool::icon(const QColor& background, bool inEditor) const
+{
+    Q_UNUSED(inEditor)
+    return QIcon(iconPath(background) + "marker.svg");
 }
-
-MarkerTool::MarkerTool(QObject *parent) : AbstractTwoPointTool(parent) {
-
-}
-
-QIcon MarkerTool::icon(const QColor &background, bool inEditor) const {
-    Q_UNUSED(inEditor);
-    return QIcon(iconPath(background) + "marker.png");
-}
-QString MarkerTool::name() const {
+QString MarkerTool::name() const
+{
     return tr("Marker");
 }
 
-QString MarkerTool::nameID() {
-    return "";
+CaptureTool::Type MarkerTool::type() const
+{
+    return CaptureTool::TYPE_MARKER;
 }
 
-QString MarkerTool::description() const {
-    return tr("Sets the Marker as the paint tool");
+QString MarkerTool::description() const
+{
+    return tr("Set the Marker as the paint tool");
 }
 
-CaptureTool* MarkerTool::copy(QObject *parent) {
-    return new MarkerTool(parent);
+QRect MarkerTool::mousePreviewRect(const CaptureContext& context) const
+{
+    int width = PADDING_VALUE + context.toolSize;
+    QRect rect(0, 0, width + 2, width + 2);
+    rect.moveCenter(context.mousePos);
+    return rect;
 }
 
-void MarkerTool::process(QPainter &painter, const QPixmap &pixmap, bool recordUndo) {
-    if (recordUndo) {
-        updateBackup(pixmap);
-    }
+CaptureTool* MarkerTool::copy(QObject* parent)
+{
+    auto* tool = new MarkerTool(parent);
+    copyParams(this, tool);
+    return tool;
+}
+
+void MarkerTool::process(QPainter& painter, const QPixmap& pixmap)
+{
+    Q_UNUSED(pixmap)
+    auto compositionMode = painter.compositionMode();
+    qreal opacity = painter.opacity();
+    auto pen = painter.pen();
+    painter.setCompositionMode(QPainter::CompositionMode_Multiply);
     painter.setOpacity(0.35);
-    painter.setPen(QPen(m_color, m_thickness));
-    painter.drawLine(m_points.first, m_points.second);
+    painter.setPen(QPen(color(), size()));
+    painter.drawLine(points().first, points().second);
+    painter.setPen(pen);
+    painter.setOpacity(opacity);
+    painter.setCompositionMode(compositionMode);
 }
 
-void MarkerTool::paintMousePreview(QPainter &painter, const CaptureContext &context) {
+void MarkerTool::paintMousePreview(QPainter& painter,
+                                   const CaptureContext& context)
+{
+    auto compositionMode = painter.compositionMode();
+    qreal opacity = painter.opacity();
+    auto pen = painter.pen();
+    painter.setCompositionMode(QPainter::CompositionMode_Multiply);
     painter.setOpacity(0.35);
-    painter.setPen(QPen(context.color, PADDING_VALUE + context.thickness));
+    painter.setPen(QPen(context.color, PADDING_VALUE + context.toolSize));
     painter.drawLine(context.mousePos, context.mousePos);
+    painter.setPen(pen);
+    painter.setOpacity(opacity);
+    painter.setCompositionMode(compositionMode);
 }
 
-void MarkerTool::drawMove(const QPoint &p) {
-    m_points.second = p;
-    if (needsAdjustment(m_points.first, m_points.second)) {
-        m_points.second.setY(m_points.first.y());
-    }
+void MarkerTool::drawStart(const CaptureContext& context)
+{
+    AbstractTwoPointTool::drawStart(context);
+    onSizeChanged(context.toolSize + PADDING_VALUE);
 }
 
-void MarkerTool::drawStart(const CaptureContext &context) {
-    m_color = context.color;
-    m_thickness = context.thickness + PADDING_VALUE;
-    m_points.first = context.mousePos;
-    m_points.second = context.mousePos;
-}
-
-void MarkerTool::pressed(const CaptureContext &context) {
-    Q_UNUSED(context);
+void MarkerTool::pressed(CaptureContext& context)
+{
+    Q_UNUSED(context)
 }

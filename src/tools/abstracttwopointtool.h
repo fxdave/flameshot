@@ -1,51 +1,54 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #pragma once
 
 #include "capturetool.h"
 
-class AbstractTwoPointTool : public CaptureTool {
+class AbstractTwoPointTool : public CaptureTool
+{
     Q_OBJECT
 public:
-    explicit AbstractTwoPointTool(QObject *parent = nullptr);
+    explicit AbstractTwoPointTool(QObject* parent = nullptr);
 
-    bool isValid() const;
-    bool closeOnButtonPressed() const;
+    bool isValid() const override;
+    bool closeOnButtonPressed() const override;
     bool isSelectable() const override;
     bool showMousePreview() const override;
-
-    QWidget* widget() override;
-    QWidget* configurationWidget() override;
-
-    void undo(QPixmap &pixmap) override;
+    QRect mousePreviewRect(const CaptureContext& context) const override;
+    QRect boundingRect() const override;
+    void move(const QPoint& pos) override;
+    const QPoint* pos() override;
+    int size() const override { return m_thickness; };
+    const QColor& color() { return m_color; };
+    const std::pair<QPoint, QPoint> points() const { return m_points; };
+    void paintMousePreview(QPainter& painter,
+                           const CaptureContext& context) override;
 
 public slots:
-    void drawEnd(const QPoint &p) override;
-    void drawMove(const QPoint &p) override;
+    void drawEnd(const QPoint& p) override;
+    void drawMove(const QPoint& p) override;
+    void drawMoveWithAdjustment(const QPoint& p) override;
+    void onColorChanged(const QColor& c) override;
+    void onSizeChanged(int size) override;
+    virtual void drawStart(const CaptureContext& context) override;
+
+private:
+    QPoint adjustedVector(QPoint v) const;
 
 protected:
-    void updateBackup(const QPixmap &pixmap);
-    QRect backupRect(const QRect &limits) const;
+    void copyParams(const AbstractTwoPointTool* from, AbstractTwoPointTool* to);
+    void setPadding(int padding) { m_padding = padding; };
 
-    QPixmap m_pixmapBackup;
-    QPair<QPoint, QPoint> m_points;
+private:
+    // class members
     int m_thickness;
-    // use m_padding to extend the area of the backup
     int m_padding;
+    QColor m_color;
+    std::pair<QPoint, QPoint> m_points;
 
+protected:
+    // use m_padding to extend the area of the backup
+    bool m_supportsOrthogonalAdj = false;
+    bool m_supportsDiagonalAdj = false;
 };

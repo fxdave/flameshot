@@ -1,33 +1,25 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #pragma once
 
+#include "capturetoolobjects.h"
 #include <QUndoCommand>
-#include "src/tools/capturetool.h"
 
-class ModificationCommand : public QUndoCommand {
+class CaptureWidget;
+
+class ModificationCommand : public QUndoCommand
+{
 public:
-    ModificationCommand(QPixmap *, CaptureTool *);
+    ModificationCommand(CaptureWidget* captureWidget,
+                        const CaptureToolObjects& captureToolObjects,
+                        const CaptureToolObjects& captureToolObjectsBackup);
 
     virtual void undo() override;
     virtual void redo() override;
 
 private:
-    QPixmap *m_pixmap;
-    QScopedPointer<CaptureTool> m_tool;
+    CaptureToolObjects m_captureToolObjects;
+    CaptureToolObjects m_captureToolObjectsBackup;
+    CaptureWidget* m_captureWidget;
 };

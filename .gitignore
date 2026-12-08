@@ -1,3 +1,7 @@
+# common
+
+.idea
+.cache
 # C++ objects and libs
 
 *.slo
@@ -37,6 +41,8 @@ Makefile*
 # QtCtreator CMake
 CMakeLists.txt.user
 
+# python
+venv/*
 
 # Created by https://www.gitignore.io/api/snapcraft
 
@@ -49,5 +55,30 @@ stage/
 .snapcraft/
 flameshot*.tar.bz2
 
+.vscode/
+build/
+data/flatpak/.flatpak-builder
+# NVIM
+*~
+
+# Jetbrains
+.idea/
+.run
+
+# MacOS
+.DS_Store
 
 # End of https://www.gitignore.io/api/snapcraft
+
+#MacOS Crap
+.DS_Store
+
+# Miscellaneous
+!docs/dev/Makefile
+
+# Nix
+result
+result-*
+
+# direnv
+.direnv

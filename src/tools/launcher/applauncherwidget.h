@@ -1,25 +1,20 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #pragma once
 
-#include "src/utils/desktopfileparse.h"
-#include <QWidget>
+// Must be included before #if def, otherwise Q_OS_WIN is unknown
+#include <QSysInfo>
+
+#if defined(Q_OS_WIN)
+#include "utils/winlnkfileparse.h"
+#else
+#include "utils/desktopfileparse.h"
+#endif
+
 #include <QMap>
+#include <QTemporaryFile>
+#include <QWidget>
 
 class QTabWidget;
 class QCheckBox;
@@ -27,32 +22,38 @@ class QVBoxLayout;
 class QLineEdit;
 class QListWidget;
 
-class AppLauncherWidget: public QWidget {
+class AppLauncherWidget : public QWidget
+{
     Q_OBJECT
 public:
-    explicit AppLauncherWidget(const QPixmap &p, QWidget *parent = nullptr);
+    explicit AppLauncherWidget(const QPixmap& p, QWidget* parent = nullptr);
 
 private slots:
-    void launch(const QModelIndex &index);
+    void launch(const QModelIndex& index);
     void checkboxClicked(const bool enabled);
-    void searchChanged(const QString &text);
+    void searchChanged(const QString& text);
 
 private:
     void initListWidget();
     void initAppMap();
-    void configureListView(QListWidget *widget);
-    void addAppsToListWidget(QListWidget *widget,
-                             const QVector<DesktopAppData> &appList);
+    void configureListView(QListWidget* widget);
+    void addAppsToListWidget(QListWidget* widget,
+                             const QVector<DesktopAppData>& appList);
+    void keyPressEvent(QKeyEvent* keyEvent) override;
 
+#if defined(Q_OS_WIN)
+    WinLnkFileParser m_parser;
+#else
     DesktopFileParser m_parser;
+#endif
     QPixmap m_pixmap;
-    QString m_tempFile;
+    QTemporaryFile* m_tempFile = nullptr;
     bool m_keepOpen;
     QMap<QString, QVector<DesktopAppData>> m_appsMap;
-    QCheckBox *m_keepOpenCheckbox;
-    QCheckBox *m_terminalCheckbox;
-    QVBoxLayout *m_layout;
-    QLineEdit *m_lineEdit;
-    QListWidget *m_filterList;
-    QTabWidget *m_tabWidget;
+    QCheckBox* m_keepOpenCheckbox;
+    QCheckBox* m_terminalCheckbox;
+    QVBoxLayout* m_layout;
+    QLineEdit* m_lineEdit;
+    QListWidget* m_filterList;
+    QTabWidget* m_tabWidget;
 };

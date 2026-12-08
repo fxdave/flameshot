@@ -1,24 +1,57 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "globalvalues.h"
-#include <QFontMetrics>
-#include <QApplication>
 
-int GlobalValues::buttonBaseSize() {
-    return QApplication::fontMetrics().lineSpacing() * 2.2;
+#include <QApplication>
+#include <QFontMetrics>
+#if defined(Q_OS_MACOS)
+#include <QOperatingSystemVersion>
+#endif
+
+int GlobalValues::buttonBaseSize()
+{
+    return QFontMetrics(qApp->font()).lineSpacing() * 2.2;
+}
+
+QString GlobalValues::versionInfo()
+{
+    return QStringLiteral("Flameshot " APP_VERSION " (" FLAMESHOT_GIT_HASH ")"
+                          "\nCompiled with Qt " QT_VERSION_STR);
+}
+
+QString GlobalValues::iconPath()
+{
+#if USE_MONOCHROME_ICON
+    return QString(":img/app/flameshot.monochrome.svg");
+#else
+    return { ":img/app/flameshot.svg" };
+#endif
+}
+
+QString GlobalValues::iconPathPNG()
+{
+#if USE_MONOCHROME_ICON
+    return QString(":img/app/flameshot.monochrome.png");
+#else
+    return { ":img/app/flameshot.png" };
+#endif
+}
+
+QString GlobalValues::trayIconPath()
+{
+#if USE_MONOCHROME_ICON
+#if defined(Q_OS_MACOS)
+    auto currentMacOsVersion = QOperatingSystemVersion::current();
+    if (currentMacOsVersion >= QOperatingSystemVersion::MacOSBigSur) {
+        return { ":img/app/flameshot.mask.png" };
+    } else {
+        return { ":img/app/flameshot.monochrome.png" };
+    }
+#else
+    return { ":img/app/flameshot.monochrome.png" };
+#endif
+#else
+    return { ":img/app/flameshot.png" };
+#endif
 }

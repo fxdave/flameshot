@@ -1,6 +1,4 @@
-#ifndef WAYLANDUTILS_H
-#define WAYLANDUTILS_H
-
+#pragma once
 
 class WaylandUtils
 {
@@ -10,7 +8,4 @@ public:
     static bool waylandDetected();
 
 private:
-
 };
-
-#endif // WAYLANDUTILS_H

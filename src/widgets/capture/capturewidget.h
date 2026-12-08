@@ -1,102 +1,169 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
- 
-// Based on Lightscreen areadialog.h, Copyright 2017  Christian Kaiser <info@ckaiser.com.ar>
-// released under the GNU GPL2  <https://www.gnu.org/licenses/gpl-2.0.txt>
- 
-// Based on KDE's KSnapshot regiongrabber.cpp, revision 796531, Copyright 2007 Luca Gugelmann <lucag@student.ethz.ch>
-// released under the GNU LGPL  <http://www.gnu.org/licenses/old-licenses/library.txt>
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
+
+// Based on Lightscreen areadialog.h, Copyright 2017  Christian Kaiser
+// <info@ckaiser.com.ar> released under the GNU GPL2
+// <https://www.gnu.org/licenses/gpl-2.0.txt>
+
+// Based on KDE's KSnapshot regiongrabber.cpp, revision 796531, Copyright 2007
+// Luca Gugelmann <lucag@student.ethz.ch> released under the GNU LGPL
+// <http://www.gnu.org/licenses/old-licenses/library.txt>
 
 #pragma once
 
-#include "capturebutton.h"
-#include "src/tools/capturecontext.h"
-#include "src/tools/capturetool.h"
-#include "src/utils/confighandler.h"
-#include "src/widgets/capture/selectionwidget.h"
-#include "src/widgets/capture/utilitypanel.h"
-#include "buttonhandler.h"
-#include <QWidget>
-#include <QUndoStack>
-#include <QPointer>
+#include "tools/capturecontext.h"
+#include "tools/capturetool.h"
+#include "utils/confighandler.h"
+#include "widgets/capture/buttonhandler.h"
+#include "widgets/capture/capturetoolbutton.h"
+#include "widgets/capture/capturetoolobjects.h"
+#include "widgets/capture/magnifierwidget.h"
+#include "widgets/capture/selectionwidget.h"
 
+#include <QMessageBox>
+#include <QPointer>
+#include <QTimer>
+#include <QUndoStack>
+#include <QWidget>
+
+class QLabel;
 class QPaintEvent;
 class QResizeEvent;
 class QMouseEvent;
-class CaptureModification;
+class QScreen;
+class QShortcut;
 class QNetworkAccessManager;
 class QNetworkReply;
 class ColorPicker;
-class Screenshot;
 class NotifierBox;
 class HoverEventFilter;
+#if !defined(DISABLE_UPDATE_CHECKER)
+class UpdateNotificationWidget;
+#endif
+class UtilityPanel;
+class SidePanelWidget;
 
-class CaptureWidget : public QWidget {
+class CaptureWidget : public QWidget
+{
     Q_OBJECT
 
 public:
-
-    explicit CaptureWidget(const uint id = 0,
-                           const QString &savePath = QString(),
+    explicit CaptureWidget(const CaptureRequest& req,
                            bool fullScreen = true,
-                           QWidget *parent = nullptr);
+                           QWidget* parent = nullptr);
     ~CaptureWidget();
 
-
-    void updateButtons();
     QPixmap pixmap();
+    void setCaptureToolObjects(const CaptureToolObjects& captureToolObjects);
+#if !defined(DISABLE_UPDATE_CHECKER)
+    void showAppUpdateNotification(const QString& appLatestVersion,
+                                   const QString& appLatestUrl);
+#endif
+
+public slots:
+    bool commitCurrentTool();
+    void deleteToolWidgetOrClose();
 
 signals:
-    void captureTaken(uint id, QByteArray p);
-    void captureFailed(uint id);
+    void colorChanged(const QColor& c);
+    void toolSizeChanged(int size);
 
 private slots:
-
-    // TODO replace with tools
-    void copyScreenshot();
-    void saveScreenshot();
     void undo();
     void redo();
+    void cancel();
     void togglePanel();
     void childEnter();
     void childLeave();
 
-    void leftResize();
-    void rightResize();
-    void upResize();
-    void downResize();
+    void deleteCurrentTool();
 
-    void setState(CaptureButton *b);
-    void processTool(CaptureTool *t);
-    void handleButtonSignal(CaptureTool::Request r);
-    void setDrawColor(const QColor &c);
+    void setState(CaptureToolButton* b);
+    void handleToolSignal(CaptureTool::Request r);
+    void handleButtonLeftClick(CaptureToolButton* b);
+    void handleButtonRightClick(CaptureToolButton* b);
+    void setDrawColor(const QColor& c);
+    void onToolSizeChanged(int size);
+    void updateActiveLayer(int layer);
+    void onMoveCaptureToolUp(int captureToolIndex);
+    void onMoveCaptureToolDown(int captureToolIndex);
+    void selectAll();
+    void xywhTick();
+    void onDisplayGridChanged(bool display);
+    void onGridSizeChanged(int size);
+
+    void startColorGrab();
+
+public:
+    void removeToolObject(int index = -1);
+    void showxywh();
 
 protected:
-    void paintEvent(QPaintEvent *);
-    void mousePressEvent(QMouseEvent *);
-    void mouseMoveEvent(QMouseEvent *);
-    void mouseReleaseEvent(QMouseEvent *);
-    void keyPressEvent(QKeyEvent *);
-    void wheelEvent(QWheelEvent *);
-    void resizeEvent(QResizeEvent *);
-    void moveEvent(QMoveEvent *);
+    void paintEvent(QPaintEvent* paintEvent) override;
+    void mousePressEvent(QMouseEvent* mouseEvent) override;
+    void mouseMoveEvent(QMouseEvent* mouseEvent) override;
+    void mouseReleaseEvent(QMouseEvent* mouseEvent) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void keyPressEvent(QKeyEvent* keyEvent) override;
+    void keyReleaseEvent(QKeyEvent* keyEvent) override;
+    void wheelEvent(QWheelEvent* wheelEvent) override;
+    void resizeEvent(QResizeEvent* resizeEvent) override;
+    void moveEvent(QMoveEvent* moveEvent) override;
+    void changeEvent(QEvent* changeEvent) override;
+    void closeEvent(QCloseEvent* event) override;
+
+private:
+    void pushObjectsStateToUndoStack();
+    void releaseActiveTool();
+    void uncheckActiveTool();
+    int selectToolItemAtPos(const QPoint& pos);
+    void showColorPicker(const QPoint& pos);
+    bool startDrawObjectTool(const QPoint& pos);
+    QPointer<CaptureTool> activeToolObject();
+    void initContext(bool fullscreen, const CaptureRequest& req);
+    void initPanel();
+    void initSelection();
+    void initShortcuts();
+    void initButtons();
+    void initHelpMessage();
+    void initQuitPrompt();
+    void updateSizeIndicator();
+    void updateCursor();
+    void updateSelectionState();
+    void updateTool(CaptureTool* tool);
+    void updateLayersPanel();
+    bool promptQuit();
+    void pushToolToStack();
+    void makeChild(QWidget* w);
+    void restoreCircleCountState();
+
+    QList<QShortcut*> newShortcut(const QKeySequence& key,
+                                  QWidget* parent,
+                                  const char* slot);
+
+    void setToolSize(int size);
+
+    QRect extendedSelection() const;
+    QRect extendedRect(const QRect& r) const;
+    QRect paddedUpdateRect(const QRect& r) const;
+    void drawErrorMessage(const QString& msg, QPainter* painter);
+    void drawInactiveRegion(QPainter* painter);
+    void drawToolsData(bool drawSelection = true);
+    void drawObjectSelection();
+
+    void processPixmapWithTool(QPixmap* pixmap, CaptureTool* tool);
+
+    CaptureTool* activeButtonTool() const;
+    CaptureTool::Type activeButtonToolType() const;
+
+    QPoint snapToGrid(const QPoint& point) const;
+
+    ////////////////////////////////////////
+    // Class members
 
     // Context information
     CaptureContext m_context;
+    QScreen* m_selectedScreen = nullptr;
 
     // Main ui color
     QColor m_uiColor;
@@ -105,45 +172,65 @@ protected:
 
     // Outside selection opacity
     int m_opacity;
+    int m_toolSizeByKeyboard;
+
     // utility flags
     bool m_mouseIsClicked;
-    bool m_rightClick;
     bool m_newSelection;
-    bool m_grabbing;
-    bool m_showInitialMsg;
+    bool m_movingSelection;
     bool m_captureDone;
     bool m_previewEnabled;
+    bool m_adjustmentButtonPressed;
+    bool m_configError;
+    bool m_configErrorResolved;
 
-private:
-    void initContext(const QString &savePath, bool fullscreen);
-    void initPanel();
-    void initSelection();
-    void initWidget();
-    void initShortcuts();
-    void updateSizeIndicator();
-    void updateCursor();
-    void makeChild(QWidget *w);
+#if !defined(DISABLE_UPDATE_CHECKER)
+    UpdateNotificationWidget* m_updateNotificationWidget;
+#endif
+    quint64 m_lastMouseWheel;
+    QPointer<CaptureToolButton> m_sizeIndButton;
+    // Last pressed button
+    QPointer<CaptureToolButton> m_activeButton;
+    QPointer<CaptureTool> m_activeTool;
+    bool m_activeToolIsMoved;
+    QPointer<QWidget> m_toolWidget;
+    QPointer<QMessageBox> m_quitPrompt;
 
-    // size of the handlers at the corners of the selection
-    int handleSize();
+    ButtonHandler* m_buttonHandler;
+    UtilityPanel* m_panel;
+    SidePanelWidget* m_sidePanel;
+    ColorPicker* m_colorPicker;
+    ConfigHandler m_config;
+    NotifierBox* m_notifierBox;
+    HoverEventFilter* m_eventFilter;
+    SelectionWidget* m_selection;
+    MagnifierWidget* m_magnifier;
+    QString m_helpMessage;
 
-    QRect extendedSelection() const;
+    SelectionWidget::SideType m_mouseOverHandle;
+
+    QMap<CaptureTool::Type, CaptureTool*> m_tools;
+    CaptureToolObjects m_captureToolObjects;
+    CaptureToolObjects m_captureToolObjectsBackup;
+
+    QPoint m_mousePressedPos;
+    QPoint m_activeToolOffsetToMouseOnStart;
+
+    // XYWH display position and timer
+    bool m_xywhDisplay;
+    QTimer m_xywhTimer;
 
     QUndoStack m_undoStack;
-    QPointer<CaptureButton> m_sizeIndButton;
-    // Last pressed button
-    QPointer<CaptureButton> m_activeButton;
-    QPointer<CaptureTool> m_activeTool;
 
-    ButtonHandler *m_buttonHandler;
-    UtilityPanel *m_panel;
-    ColorPicker *m_colorPicker;
-    ConfigHandler m_config;
-    NotifierBox *m_notifierBox;
-    HoverEventFilter *m_eventFilter;
-    SelectionWidget *m_selection;
+    bool m_existingObjectIsChanged;
 
-    QPoint m_dragStartPoint;
-    SelectionWidget::SideType m_mouseOverHandle;
-    uint m_id;
+    // For start moving after more than X offset
+    QPoint m_startMovePos;
+    bool m_startMove;
+
+    // Grid
+    bool m_displayGrid{ false };
+    int m_gridSize{ 10 };
+
+    bool m_clipboardWorkaroundDone{ false };
 };

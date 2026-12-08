@@ -1,86 +1,103 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "applauncherwidget.h"
-#include "src/utils/filenamehandler.h"
-#include "src/tools/launcher/launcheritemdelegate.h"
-#include "src/utils/globalvalues.h"
-#include "src/utils/confighandler.h"
-#include "terminallauncher.h"
-#include <QDir>
-#include <QList>
-#include <QProcess>
-#include <QPixmap>
-#include <QListView>
-#include <QTabWidget>
-#include <QListWidgetItem>
-#include <QHBoxLayout>
+#include "tools/launcher/launcheritemdelegate.h"
+#include "tools/launcher/terminallauncher.h"
+#include "utils/confighandler.h"
+#include "utils/filenamehandler.h"
+#include "utils/globalvalues.h"
+
 #include <QCheckBox>
+#include <QDir>
+#include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLineEdit>
+#include <QList>
+#include <QListView>
+#include <QListWidgetItem>
 #include <QMessageBox>
+#include <QPixmap>
+#include <QProcess>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QTabWidget>
+#include <QTemporaryFile>
 
 namespace {
 
-QMap<QString, QString> catIconNames({
-            { "Multimedia", "applications-multimedia" },
-            { "Development","applications-development" },
-            { "Graphics",    "applications-graphics" },
-            { "Network",    "preferences-system-network" },
-            { "Office",        "applications-office" },
-            { "Science",    "applications-science" },
-            { "Settings",    "preferences-desktop" },
-            { "System",        "preferences-system" },
-            { "Utility",    "applications-utilities" }
-                                    });
+#if defined(Q_OS_WIN)
+QMap<QString, QString> catIconNames({ { "Graphics", "image.svg" },
+                                      { "Utility", "apps.svg" } });
 }
+#else
+QMap<QString, QString> catIconNames(
+  { { "Multimedia", "applications-multimedia" },
+    { "Development", "applications-development" },
+    { "Graphics", "applications-graphics" },
+    { "Network", "preferences-system-network" },
+    { "Office", "applications-office" },
+    { "Science", "applications-science" },
+    { "Settings", "preferences-desktop" },
+    { "System", "preferences-system" },
+    { "Utility", "applications-utilities" } });
+}
+#endif
 
-AppLauncherWidget::AppLauncherWidget(const QPixmap &p, QWidget *parent):
-    QWidget(parent), m_pixmap(p)
+AppLauncherWidget::AppLauncherWidget(const QPixmap& p, QWidget* parent)
+  : QWidget(parent)
+  , m_pixmap(p)
 {
     setAttribute(Qt::WA_DeleteOnClose);
-    setWindowIcon(QIcon(":img/flameshot.png"));
+    setWindowIcon(QIcon(GlobalValues::iconPath()));
     setWindowTitle(tr("Open With"));
 
-    m_keepOpen = ConfigHandler().keepOpenAppLauncherValue();
+    m_keepOpen = ConfigHandler().keepOpenAppLauncher();
 
-    QString dirLocal = QDir::homePath() + "/.local/share/applications/";
-    QDir appsDirLocal(dirLocal);
-    m_parser.processDirectory(appsDirLocal);
+#if defined(Q_OS_WIN)
+    QDir userAppsFolder(
+      QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation)
+        .at(0));
+    m_parser.processDirectory(userAppsFolder);
 
-    QString dir = "/usr/share/applications/";
-    QDir appsDir(dir);
-    m_parser.processDirectory(appsDir);
+    QString dir(m_parser.getAllUsersStartMenuPath());
+    if (!dir.isEmpty()) {
+        QDir allUserAppsFolder(dir);
+        m_parser.processDirectory(allUserAppsFolder);
+    }
+#else
+    QStringList appsLocations =
+      QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
+
+    for (const auto& appsLocation : appsLocations) {
+        QDir appsDir(appsLocation);
+        m_parser.processDirectory(QDir(appsDir));
+    }
+
+#endif
 
     initAppMap();
     initListWidget();
 
     m_terminalCheckbox = new QCheckBox(tr("Launch in terminal"), this);
     m_keepOpenCheckbox = new QCheckBox(tr("Keep open after selection"), this);
-    m_keepOpenCheckbox->setChecked(ConfigHandler().keepOpenAppLauncherValue());
-    connect(m_keepOpenCheckbox, &QCheckBox::clicked, this, &AppLauncherWidget::checkboxClicked);
+    m_keepOpenCheckbox->setChecked(ConfigHandler().keepOpenAppLauncher());
+    connect(m_keepOpenCheckbox,
+            &QCheckBox::clicked,
+            this,
+            &AppLauncherWidget::checkboxClicked);
 
     // search items
     m_lineEdit = new QLineEdit;
-    connect(m_lineEdit, &QLineEdit::textChanged,
-            this, &AppLauncherWidget::searchChanged);
+    connect(m_lineEdit,
+            &QLineEdit::textChanged,
+            this,
+            &AppLauncherWidget::searchChanged);
     m_filterList = new QListWidget;
     m_filterList->hide();
     configureListView(m_filterList);
-    connect(m_filterList, &QListWidget::clicked, this, &AppLauncherWidget::launch);
+    connect(
+      m_filterList, &QListWidget::clicked, this, &AppLauncherWidget::launch);
 
     m_layout = new QVBoxLayout(this);
     m_layout->addWidget(m_filterList);
@@ -91,41 +108,82 @@ AppLauncherWidget::AppLauncherWidget(const QPixmap &p, QWidget *parent):
     m_lineEdit->setFocus();
 }
 
-void AppLauncherWidget::launch(const QModelIndex &index) {
-    if (!QFileInfo(m_tempFile).isReadable()) {
-        m_tempFile = FileNameHandler().generateAbsolutePath(QDir::tempPath()) + ".png";
-        bool ok = m_pixmap.save(m_tempFile);
+void AppLauncherWidget::launch(const QModelIndex& index)
+{
+    if (!m_tempFile || !QFileInfo(m_tempFile->fileName()).isReadable()) {
+        delete m_tempFile;
+        // _XXXXXX is how Qt temporary files are mocked before substitution
+        m_tempFile = new QTemporaryFile(QDir::tempPath() + "/" +
+                                          FileNameHandler().parsedPattern() +
+                                          "_XXXXXX.png",
+                                        this);
+        m_tempFile->setAutoRemove(false);
+        if (!m_tempFile->open()) {
+            QMessageBox::about(
+              this, tr("Error"), tr("Unable to write in") + QDir::tempPath());
+            return;
+        }
+        m_tempFile->close();
+        bool ok = m_pixmap.save(m_tempFile->fileName());
         if (!ok) {
-            QMessageBox::about(this, tr("Error"), tr("Unable to write in")
-                               + QDir::tempPath());
+            QMessageBox::about(
+              this, tr("Error"), tr("Unable to write in") + QDir::tempPath());
             return;
         }
     }
-    QString command = index.data(Qt::UserRole).toString().replace(
-                QRegExp("(\\%.)"), '"' + m_tempFile + '"');
-    bool inTerminal = index.data(Qt::UserRole+1).toBool() ||
-            m_terminalCheckbox->isChecked();
-    if (inTerminal) {
-        bool ok = TerminalLauncher::launchDetached(command);
-        if (!ok) {
-            QMessageBox::about(this, tr("Error"),
-                               tr("Unable to launch in terminal."));
+    // Heuristically, if there is a % in the command we assume it is the file
+    // name slot
+    QString command = index.data(Qt::UserRole).toString();
+    const QString tempFilePath = m_tempFile->fileName();
+#if defined(Q_OS_WIN)
+    // Do not split on Windows, since file path can contain spaces
+    // and % is not used in lnk files
+    QStringList prog_args;
+    prog_args << command;
+#else
+    QStringList prog_args = QProcess::splitCommand(command);
+#endif
+    // no quotes because it is going in an array!
+    static const QRegularExpression regexp("(\\%.)");
+    if (command.contains("%")) {
+        // but that means we need to substitute IN the array not the string!
+        for (auto& i : prog_args) {
+            if (i.contains("%"))
+                i.replace(regexp, tempFilePath);
         }
     } else {
-        QProcess::startDetached(command);
+        // we really should append the file name if there
+        prog_args.append(tempFilePath); // were no replacements
+    }
+    QString app_name = prog_args.at(0);
+    bool inTerminal =
+      index.data(Qt::UserRole + 1).toBool() || m_terminalCheckbox->isChecked();
+    if (inTerminal) {
+        bool ok = TerminalLauncher::launchDetached(prog_args);
+        if (!ok) {
+            QMessageBox::about(
+              this, tr("Error"), tr("Unable to launch in terminal."));
+        }
+    } else {
+        QFileInfo fi(tempFilePath);
+        QString workingDir = fi.absolutePath();
+        prog_args.removeAt(0); // strip program name out
+        QProcess::startDetached(app_name, prog_args, workingDir);
     }
     if (!m_keepOpen) {
         close();
     }
 }
 
-void AppLauncherWidget::checkboxClicked(const bool enabled) {
+void AppLauncherWidget::checkboxClicked(const bool enabled)
+{
     m_keepOpen = enabled;
     ConfigHandler().setKeepOpenAppLauncher(enabled);
     m_keepOpenCheckbox->setChecked(enabled);
 }
 
-void AppLauncherWidget::searchChanged(const QString &text) {
+void AppLauncherWidget::searchChanged(const QString& text)
+{
     if (text.isEmpty()) {
         m_filterList->hide();
         m_tabWidget->show();
@@ -133,19 +191,20 @@ void AppLauncherWidget::searchChanged(const QString &text) {
         m_tabWidget->hide();
         m_filterList->show();
         m_filterList->clear();
-        QRegExp regexp(text, Qt::CaseInsensitive, QRegExp::Wildcard);
+        const QRegularExpression regexp(
+          QRegularExpression::wildcardToRegularExpression("*" + text + "*"),
+          QRegularExpression::CaseInsensitiveOption);
         QVector<DesktopAppData> apps;
 
         for (auto const& i : catIconNames.toStdMap()) {
-            const QString &cat = i.first;
+            const QString& cat = i.first;
             if (!m_appsMap.contains(cat)) {
                 continue;
             }
-            const QVector<DesktopAppData> &appList = m_appsMap[cat];
-            for (const DesktopAppData &app: appList) {
+            const QVector<DesktopAppData>& appList = m_appsMap[cat];
+            for (const DesktopAppData& app : appList) {
                 if (!apps.contains(app) && (app.name.contains(regexp) ||
-                        app.description.contains(regexp) ))
-                {
+                                            app.description.contains(regexp))) {
                     apps.append(app);
                 }
             }
@@ -154,67 +213,84 @@ void AppLauncherWidget::searchChanged(const QString &text) {
     }
 }
 
-void AppLauncherWidget::initListWidget() {
+void AppLauncherWidget::initListWidget()
+{
     m_tabWidget = new QTabWidget;
     const int size = GlobalValues::buttonBaseSize();
     m_tabWidget->setIconSize(QSize(size, size));
 
     for (auto const& i : catIconNames.toStdMap()) {
-        const QString &cat = i.first;
-        const QString &iconName = i.second;
+        const QString& cat = i.first;
+        const QString& iconName = i.second;
 
         if (!m_appsMap.contains(cat)) {
             continue;
         }
 
-        QListWidget *itemsWidget = new QListWidget();
+        auto* itemsWidget = new QListWidget();
         configureListView(itemsWidget);
 
-        const QVector<DesktopAppData> &appList = m_appsMap[cat];
+        const QVector<DesktopAppData>& appList = m_appsMap[cat];
         addAppsToListWidget(itemsWidget, appList);
 
-        m_tabWidget->addTab(itemsWidget, QIcon::fromTheme(iconName), "");
+#if defined(Q_OS_WIN)
+        QColor background = this->palette().window().color();
+        bool isDark = ColorUtils::colorIsDark(background);
+        QString modifier =
+          isDark ? PathInfo::whiteIconPath() : PathInfo::blackIconPath();
+        m_tabWidget->addTab(
+          itemsWidget, QIcon(modifier + iconName), QLatin1String(""));
+#else
+        m_tabWidget->addTab(
+          itemsWidget, QIcon::fromTheme(iconName), QLatin1String(""));
+#endif
         m_tabWidget->setTabToolTip(m_tabWidget->count(), cat);
-        if (cat == "Graphics") {
-            m_tabWidget->setCurrentIndex(m_tabWidget->count() -1);
+        if (cat == QLatin1String("Graphics")) {
+            m_tabWidget->setCurrentIndex(m_tabWidget->count() - 1);
         }
     }
 }
 
-void AppLauncherWidget::initAppMap() {
-    QStringList categories({"AudioVideo",
-                            "Audio",
-                            "Video",
-                            "Development",
-                            "Graphics",
-                            "Network",
-                            "Office",
-                            "Science",
-                            "Settings",
-                            "System",
-                            "Utility"});
+void AppLauncherWidget::initAppMap()
+{
+    QStringList categories({ "AudioVideo",
+                             "Audio",
+                             "Video",
+                             "Development",
+                             "Graphics",
+                             "Network",
+                             "Office",
+                             "Science",
+                             "Settings",
+                             "System",
+                             "Utility" });
 
     m_appsMap = m_parser.getAppsByCategory(categories);
 
     // Unify multimedia.
     QVector<DesktopAppData> multimediaList;
     QStringList multimediaNames;
-    multimediaNames << "AudioVideo" << "Audio" << "Video";
-    for (const QString &name : multimediaNames) {
-        if(!m_appsMap.contains(name)) {
+    multimediaNames << QStringLiteral("AudioVideo") << QStringLiteral("Audio")
+                    << QStringLiteral("Video");
+    for (const QString& name : std::as_const(multimediaNames)) {
+        if (!m_appsMap.contains(name)) {
             continue;
         }
-        for (auto i : m_appsMap[name]) {
+        for (const auto& i : m_appsMap[name]) {
             if (!multimediaList.contains(i)) {
                 multimediaList.append(i);
             }
         }
         m_appsMap.remove(name);
     }
-    m_appsMap.insert("Multimedia", multimediaList);
+
+    if (!multimediaList.isEmpty()) {
+        m_appsMap.insert(QStringLiteral("Multimedia"), multimediaList);
+    }
 }
 
-void AppLauncherWidget::configureListView(QListWidget *widget) {
+void AppLauncherWidget::configureListView(QListWidget* widget)
+{
     widget->setItemDelegate(new LauncherItemDelegate());
     widget->setViewMode(QListWidget::IconMode);
     widget->setResizeMode(QListView::Adjust);
@@ -222,25 +298,45 @@ void AppLauncherWidget::configureListView(QListWidget *widget) {
     widget->setFlow(QListView::LeftToRight);
     widget->setDragEnabled(false);
     widget->setMinimumWidth(GlobalValues::buttonBaseSize() * 11);
-    connect(widget, &QListWidget::clicked,
-            this, &AppLauncherWidget::launch);
+    connect(widget, &QListWidget::clicked, this, &AppLauncherWidget::launch);
 }
 
 void AppLauncherWidget::addAppsToListWidget(
-        QListWidget *widget, const QVector<DesktopAppData> &appList)
+  QListWidget* widget,
+  const QVector<DesktopAppData>& appList)
 {
-    for (const DesktopAppData &app: appList) {
-        QListWidgetItem *buttonItem = new QListWidgetItem(widget);
+    for (const DesktopAppData& app : appList) {
+        auto* buttonItem = new QListWidgetItem(widget);
         buttonItem->setData(Qt::DecorationRole, app.icon);
         buttonItem->setData(Qt::DisplayRole, app.name);
         buttonItem->setData(Qt::UserRole, app.exec);
-        buttonItem->setData(Qt::UserRole+1, app.showInTerminal);
+        buttonItem->setData(Qt::UserRole + 1, app.showInTerminal);
         QColor foregroundColor =
-                this->palette().color(QWidget::foregroundRole());
+          this->palette().color(QWidget::foregroundRole());
         buttonItem->setForeground(foregroundColor);
 
         buttonItem->setIcon(app.icon);
         buttonItem->setText(app.name);
         buttonItem->setToolTip(app.description);
+    }
+}
+
+void AppLauncherWidget::keyPressEvent(QKeyEvent* keyEvent)
+{
+    if (keyEvent->key() == Qt::Key_Escape) {
+        close();
+    } else if (keyEvent->key() == Qt::Key_Return) {
+        auto* widget = (QListWidget*)m_tabWidget->currentWidget();
+        if (m_filterList->isVisible())
+            widget = m_filterList;
+        auto* item = widget->currentItem();
+        if (item == nullptr) {
+            item = widget->item(0);
+            widget->setCurrentItem(item);
+        }
+        QModelIndex const idx = widget->currentIndex();
+        AppLauncherWidget::launch(idx);
+    } else {
+        QWidget::keyPressEvent(keyEvent);
     }
 }

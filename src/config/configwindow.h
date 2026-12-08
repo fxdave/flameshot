@@ -1,43 +1,43 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #pragma once
 
 #include <QTabWidget>
 
 class FileNameEditor;
-class GeneneralConf;
+class ShortcutsWidget;
+class GeneralConf;
 class QFileSystemWatcher;
 class VisualsEditor;
+class QWidget;
 
-class ConfigWindow : public QTabWidget {
+class ConfigWindow : public QWidget
+{
     Q_OBJECT
 public:
-    explicit ConfigWindow(QWidget *parent = nullptr);
+    explicit ConfigWindow(QWidget* parent = nullptr);
 
 signals:
     void updateChildren();
 
 protected:
-    void keyPressEvent(QKeyEvent *);
+    void keyPressEvent(QKeyEvent*);
 
 private:
-    FileNameEditor *m_filenameEditor;
-    GeneneralConf *m_generalConfig;
-    VisualsEditor *m_visuals;
-    QFileSystemWatcher *m_configWatcher;
+    QTabWidget* m_tabWidget;
+
+    FileNameEditor* m_filenameEditor;
+    QWidget* m_filenameEditorTab;
+
+    ShortcutsWidget* m_shortcuts;
+    QWidget* m_shortcutsTab;
+
+    GeneralConf* m_generalConfig;
+    QWidget* m_generalConfigTab;
+
+    VisualsEditor* m_visuals;
+    QWidget* m_visualsTab;
+
+    void initErrorIndicator(QWidget* tab, QWidget* widget);
 };

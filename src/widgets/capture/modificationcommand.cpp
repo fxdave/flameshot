@@ -1,35 +1,25 @@
-// Copyright(c) 2017-2018 Alejandro Sirgo Rica & Contributors
-//
-// This file is part of Flameshot.
-//
-//     Flameshot is free software: you can redistribute it and/or modify
-//     it under the terms of the GNU General Public License as published by
-//     the Free Software Foundation, either version 3 of the License, or
-//     (at your option) any later version.
-//
-//     Flameshot is distributed in the hope that it will be useful,
-//     but WITHOUT ANY WARRANTY; without even the implied warranty of
-//     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-//     GNU General Public License for more details.
-//
-//     You should have received a copy of the GNU General Public License
-//     along with Flameshot.  If not, see <http://www.gnu.org/licenses/>.
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2017-2019 Alejandro Sirgo Rica & Contributors
 
 #include "modificationcommand.h"
-#include <QPainter>
+#include "capturewidget.h"
 
-ModificationCommand::ModificationCommand(QPixmap *p, CaptureTool *t) :
-    m_pixmap(p), m_tool(t)
+ModificationCommand::ModificationCommand(
+  CaptureWidget* captureWidget,
+  const CaptureToolObjects& captureToolObjects,
+  const CaptureToolObjects& captureToolObjectsBackup)
+  : m_captureWidget(captureWidget)
 {
-    setText(t->name());
+    m_captureToolObjects = captureToolObjects;
+    m_captureToolObjectsBackup = captureToolObjectsBackup;
 }
 
-void ModificationCommand::undo() {
-    m_tool->undo(*m_pixmap);
+void ModificationCommand::undo()
+{
+    m_captureWidget->setCaptureToolObjects(m_captureToolObjectsBackup);
 }
 
-void ModificationCommand::redo() {
-    QPainter p(m_pixmap);
-    p.setRenderHint(QPainter::Antialiasing);
-    m_tool->process(p, *m_pixmap, true);
+void ModificationCommand::redo()
+{
+    m_captureWidget->setCaptureToolObjects(m_captureToolObjects);
 }
