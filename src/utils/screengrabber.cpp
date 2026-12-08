@@ -338,6 +338,44 @@ QPixmap ScreenGrabber::grabEntireDesktop(bool& ok, int preSelectedMonitor)
     return screenshot;
 
 #elif defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    // Fast path: grab just the requested output with grim, straight from a
+    // pipe. The portal route (D-Bus, grim over the whole desktop, a temp file
+    // and a PNG round trip) costs ~350 ms more. Falls back to the portal if
+    // FLAMESHOT_GRIM/FLAMESHOT_MONITOR are unset or grim fails.
+    {
+        const QString grim = qEnvironmentVariable("FLAMESHOT_GRIM");
+        const QString wanted = qEnvironmentVariable("FLAMESHOT_MONITOR");
+        const QList<QScreen*> screens = QGuiApplication::screens();
+        for (int i = 0; !grim.isEmpty() && !wanted.isEmpty() &&
+                        i < screens.size();
+             ++i) {
+            if (screens[i]->name() != wanted) {
+                continue;
+            }
+            QProcess proc;
+            proc.start(grim,
+                       { QStringLiteral("-t"),
+                         QStringLiteral("ppm"),
+                         QStringLiteral("-o"),
+                         wanted,
+                         QStringLiteral("-") });
+            QPixmap grabbed;
+            if (proc.waitForFinished(5000) &&
+                proc.exitStatus() == QProcess::NormalExit &&
+                proc.exitCode() == 0 &&
+                grabbed.loadFromData(proc.readAllStandardOutput(), "PPM") &&
+                screens[i]->geometry().width() > 0) {
+                grabbed.setDevicePixelRatio(
+                  static_cast<qreal>(grabbed.width()) /
+                  screens[i]->geometry().width());
+                m_selectedMonitor = i;
+                return grabbed;
+            }
+            AbstractLogger::warning()
+              << tr("grim capture failed, falling back to the portal");
+            break;
+        }
+    }
     screenshot = unixScreenshot(ok);
     if (!ok) {
         return QPixmap();
